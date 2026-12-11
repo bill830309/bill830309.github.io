@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YouTube 播放清單曲風分類播放器</title>
+  <style>
+    :root {
+      --bg: #0f0f12;
+      --panel: #18181f;
+      --panel-2: #22222c;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #3ea6ff;
+      --danger: #ff6b6b;
+      --border: rgba(255, 255, 255, 0.12);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 0 0 14px 0;
+      font-size: 22px;
+    }
+
+    .top-bar, .filter-bar, .manage-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    input, select, button {
+      padding: 7px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    input[type="text"] {
+      min-width: 220px;
+    }
+
+    button {
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    button:hover {
+      border-color: var(--accent);
+      background: rgba(62, 166, 255, 0.15);
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #09111a;
+      border-color: transparent;
+      font-weight: 600;
+    }
+
+    button.danger {
+      border-color: rgba(255, 107, 107, 0.45);
+      color: var(--danger);
+      background: rgba(255, 107, 107, 0.1);
+    }
+
+    button.danger:hover {
+      background: rgba(255, 107, 107, 0.25);
+    }
+
+    .chip {
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: transparent;
+    }
+
+    .chip.active {
+      background: var(--text);
+      color: var(--bg);
+      font-weight: 600;
+      border-color: transparent;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 860px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .player-card {
+      position: sticky;
+      top: 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .player-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: 8px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+
+    #yt-player, #yt-player iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    .now-playing-title {
+      font-weight: 600;
+      font-size: 15px;
+      margin-bottom: 4px;
+      line-height: 1.4;
+    }
+
+    .now-playing-meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .player-controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .song-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .song-item {
+      display: grid;
+      grid-template-columns: 96px 1fr auto;
+      gap: 12px;
+      align-items: center;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+    }
+
+    .song-item.playing {
+      border-color: var(--accent);
+      background: rgba(62, 166, 255, 0.08);
+    }
+
+    .thumb {
+      width: 96px;
+      height: 54px;
+      object-fit: cover;
+      border-radius: 6px;
+      cursor: pointer;
+      background: #000;
+    }
+
+    .song-title {
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      margin-bottom: 4px;
+      line-height: 1.35;
+    }
+
+    .song-title:hover {
+      color: var(--accent);
+    }
+
+    .song-channel {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .song-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .status {
+      font-size: 12px;
+      color: var(--muted);
+      margin-left: auto;
+    }
+  </style>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://www.youtube.com/iframe_api" async defer></script>
+</head>
+<body>
+  <div class="container">
+    <h1>🎵 YouTube 播放清單曲風分類播放器</h1>
+
+    <div class="top-bar">
+      <input type="text" id="client-id-input" placeholder="輸入 Google OAuth Client ID（可自動記住）" />
+      <button id="login-btn" class="primary">登入 Google 帳號</button>
+      <input type="text" id="playlist-input" placeholder="貼上播放清單網址或 Playlist ID" />
+      <button id="load-btn">載入播放清單</button>
+      <span id="status-text" class="status">尚未登入</span>
+    </div>
+
+    <div class="manage-bar">
+      <input type="text" id="new-genre-input" placeholder="新增曲風名稱（如 City Pop）" style="min-width:160px;" />
+      <button id="add-genre-btn">＋ 新增曲風</button>
+      <select id="del-genre-select"></select>
+      <button id="del-genre-btn" class="danger">－ 移除自訂曲風</button>
+      <button id="export-btn">匯出分類備份</button>
+      <button id="import-btn">匯入分類備份</button>
+      <input type="file" id="import-file" accept=".json" style="display:none;" />
+    </div>
+
+    <div id="filter-bar" class="filter-bar"></div>
+
+    <div class="main-grid">
+      <div class="player-card">
+        <div class="player-box">
+          <div id="yt-player"></div>
+        </div>
+        <div id="now-playing-title" class="now-playing-title">尚未開始播放</div>
+        <div id="now-playing-meta" class="now-playing-meta">點擊右側清單任一歌曲即可播放</div>
+        <div class="player-controls">
+          <button id="prev-btn">⏮ 上一首</button>
+          <button id="next-btn">⏭ 下一首</button>
+          <button id="auto-skip-btn">自動跳過無法嵌入：開</button>
+        </div>
+      </div>
+
+      <div id="song-list" class="song-list"></div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_GENRES = [
+      "未分類",
+      "流行 Pop",
+      "搖滾 Rock",
+      "Lo-fi / 純音樂",
+      "ACG / 動漫",
+      "翻唱 Cover",
+      "嘻哈 / R&B"
+    ];
+
+    const GENRE_RULES = {
+      "Lo-fi / 純音樂": {
+        keywords: [
+          { word: "lo-fi", weight: 4 },
+          { word: "lofi", weight: 4 },
+          { word: "chillhop", weight: 4 },
+          { word: "instrumental", weight: 3 },
+          { word: "純音樂", weight: 4 },
+          { word: "伴奏", weight: 3 },
+          { word: "bgm", weight: 3 },
+          { word: "study", weight: 2 },
+          { word: "sleep", weight: 2 },
+          { word: "piano", weight: 2 }
+        ],
+        channels: ["lofi girl", "chillhop music"]
+      },
+      "ACG / 動漫": {
+        keywords: [
+          { word: "anime", weight: 3 },
+          { word: "動漫", weight: 3 },
+          { word: "op", weight: 2 },
+          { word: "ed", weight: 2 },
+          { word: "ost", weight: 3 },
+          { word: "vtuber", weight: 3 },
+          { word: "hololive", weight: 3 },
+          { word: "歌ってみた", weight: 3 },
+          { word: "vocaloid", weight: 4 },
+          { word: "初音", weight: 4 }
+        ],
+        channels: []
+      },
+      "翻唱 Cover": {
+        keywords: [
+          { word: "cover", weight: 4 },
+          { word: "翻唱", weight: 4 },
+          { word: "acoustic cover", weight: 4 },
+          { word: "live session", weight: 2 }
+        ],
+        channels: []
+      },
+      "搖滾 Rock": {
+        keywords: [
+          { word: "rock", weight: 3 },
+          { word: "搖滾", weight: 4 },
+          { word: "punk", weight: 4 },
+          { word: "metal", weight: 4 },
+          { word: "band", weight: 2 },
+          { word: "樂團", weight: 3 },
+          { word: "guitar", weight: 2 }
+        ],
+        channels: []
+      },
+      "嘻哈 / R&B": {
+        keywords: [
+          { word: "hip hop", weight: 4 },
+          { word: "hip-hop", weight: 4 },
+          { word: "rap", weight: 3 },
+          { word: "r&b", weight: 4 },
+          { word: "trap", weight: 3 },
+          { word: "嘻哈", weight: 4 },
+          { word: "饒舌", weight: 4 }
+        ],
+        channels: []
+      },
+      "流行 Pop": {
+        keywords: [
+          { word: "mv", weight: 2 },
+          { word: "m/v", weight: 2 },
+          { word: "official video", weight: 2 },
+          { word: "official mv", weight: 3 },
+          { word: "pop", weight: 3 },
+          { word: "歌詞", weight: 2 },
+          { word: "lyrics", weight: 2 }
+        ],
+        channels: []
+      }
+    };
+
+    const STORAGE_KEYS = {
+      clientId: "yt_ghio_client_id",
+      playlistId: "yt_ghio_playlist_id",
+      tags: "yt_ghio_tags",
+      channels: "yt_ghio_learned_channels",
+      customGenres: "yt_ghio_custom_genres"
+    };
+
+    let accessToken = null;
+    let tokenClient = null;
+    let ytPlayer = null;
+    let ytApiReady = false;
+    let autoSkipBlocked = true;
+
+    let savedTags = JSON.parse(localStorage.getItem(STORAGE_KEYS.tags) || "{}");
+    let learnedChannels = JSON.parse(localStorage.getItem(STORAGE_KEYS.channels) || "{}");
+    let customGenres = JSON.parse(localStorage.getItem(STORAGE_KEYS.customGenres) || "[]");
+    let currentFilter = "全部";
+    let playlistItems = [];
+    let currentPlayingId = null;
+
+    function getAllGenres() {
+      const merged = [...DEFAULT_GENRES];
+      customGenres.forEach((g) => {
+        if (g && !merged.includes(g)) merged.push(g);
+      });
+      return merged;
+    }
+
+    function persistData() {
+      localStorage.setItem(STORAGE_KEYS.tags, JSON.stringify(savedTags));
+      localStorage.setItem(STORAGE_KEYS.channels, JSON.stringify(learnedChannels));
+      localStorage.setItem(STORAGE_KEYS.customGenres, JSON.stringify(customGenres));
+    }
+
+    function setStatus(msg) {
+      document.getElementById("status-text").textContent = msg;
+    }
+
+    function normalizeText(str = "") {
+      return str
+        .toLowerCase()
+        .replace(/[【】\[\]（）()\-_／/|｜・•]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function autoDetectGenre(title, channel) {
+      const normChannel = normalizeText(channel);
+      if (normChannel && learnedChannels[normChannel] && learnedChannels[normChannel] !== "未分類") {
+        return learnedChannels[normChannel];
+      }
+
+      const normTitle = ` ${normalizeText(title)} `;
+      let bestGenre = "未分類";
+      let bestScore = 0;
+
+      for (const [genre, rule] of Object.entries(GENRE_RULES)) {
+        let score = 0;
+        for (const { word, weight } of rule.keywords) {
+          const cleanWord = normalizeText(word);
+          if (!cleanWord) continue;
+          if (cleanWord.length <= 3) {
+            const regex = new RegExp(`(^|\\s)${cleanWord}(\\s|$)`, "i");
+            if (regex.test(normTitle)) score += weight;
+          } else if (normTitle.includes(cleanWord)) {
+            score += weight;
+          }
+        }
+        for (const ch of rule.channels) {
+          if (normChannel.includes(normalizeText(ch))) score += 4;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestGenre = genre;
+        }
+      }
+
+      return bestScore >= 2 ? bestGenre : "未分類";
+    }
+
+    function getSongGenre(song) {
+      const all = getAllGenres();
+      if (savedTags[song.videoId] && all.includes(savedTags[song.videoId])) {
+        return savedTags[song.videoId];
+      }
+      return autoDetectGenre(song.title, song.channel);
+    }
+
+    function getFilteredSongs() {
+      if (currentFilter === "全部") return playlistItems;
+      return playlistItems.filter((s) => getSongGenre(s) === currentFilter);
+    }
+
+    // YouTube IFrame Player 初始化
+    window.onYouTubeIframeAPIReady = function () {
+      ytApiReady = true;
+      ytPlayer = new YT.Player("yt-player", {
+        height: "100%",
+        width: "100%",
+        playerVars: { rel: 0 },
+        events: {
+          onStateChange: (event) => {
+            if (event.data === YT.PlayerState.ENDED) {
+              playNextSong(1);
+            }
+          },
+          onError: () => {
+            if (autoSkipBlocked) {
+              setStatus("部分影片無法嵌入播放，已自動跳至下一首");
+              playNextSong(1);
+            }
+          }
+        }
+      });
+    };
+
+    function playSong(song) {
+      currentPlayingId = song.videoId;
+      document.getElementById("now-playing-title").textContent = song.title;
+      document.getElementById("now-playing-meta").textContent =
+        `頻道：${song.channel}｜曲風：${getSongGenre(song)}`;
+
+      if (ytApiReady && ytPlayer && typeof ytPlayer.loadVideoById === "function") {
+        ytPlayer.loadVideoById(song.videoId);
+      }
+      renderSongList();
+    }
+
+    function playNextSong(step) {
+      const list = getFilteredSongs();
+      if (!list.length) return;
+      const idx = list.findIndex((s) => s.videoId === currentPlayingId);
+      const nextIdx = idx === -1 ? 0 : (idx + step + list.length) % list.length;
+      playSong(list[nextIdx]);
+    }
+
+    // Google OAuth 登入
+    function initLogin() {
+      const clientId = document.getElementById("client-id-input").value.trim();
+      if (!clientId) {
+        alert("請先輸入 Google OAuth Client ID");
+        return;
+      }
+      localStorage.setItem(STORAGE_KEYS.clientId, clientId);
+
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope: "https://www.googleapis.com/auth/youtube",
+        callback: (tokenResponse) => {
+          if (tokenResponse.error) {
+            setStatus("登入失敗：" + tokenResponse.error);
+            return;
+          }
+          accessToken = tokenResponse.access_token;
+          setStatus("已登入 Google 帳號");
+        }
+      });
+
+      tokenClient.requestAccessToken({ prompt: "consent" });
+    }
+
+    function extractPlaylistId(raw) {
+      const val = (raw || "").trim();
+      if (!val) return "";
+      try {
+        const url = new URL(val);
+        return url.searchParams.get("list") || val;
+      } catch {
+        return val;
+      }
+    }
+
+    // 讀取完整播放清單
+    async function loadPlaylist() {
+      const playlistId = extractPlaylistId(document.getElementById("playlist-input").value);
+      if (!playlistId) {
+        alert("請輸入播放清單網址或 ID");
+        return;
+      }
+      localStorage.setItem(STORAGE_KEYS.playlistId, playlistId);
+
+      if (!accessToken) {
+        alert("請先點擊「登入 Google 帳號」取得授權");
+        return;
+      }
+
+      setStatus("正在讀取播放清單...");
+      playlistItems = [];
+      let pageToken = "";
+
+      try {
+        do {
+          const url = new URL("https://www.googleapis.com/youtube/v3/playlistItems");
+          url.searchParams.set("part", "snippet,contentDetails");
+          url.searchParams.set("maxResults", "50");
+          url.searchParams.set("playlistId", playlistId);
+          if (pageToken) url.searchParams.set("pageToken", pageToken);
+
+          const res = await fetch(url.toString(), {
+            headers: { Authorization: `Bearer ${accessToken}` }
+          });
+          const data = await res.json();
+          if (data.error) throw new Error(data.error.message);
+
+          for (const item of data.items || []) {
+            const vid = item.contentDetails?.videoId || item.snippet?.resourceId?.videoId;
+            if (!vid) continue;
+            playlistItems.push({
+              playlistItemId: item.id,
+              videoId: vid,
+              title: item.snippet?.title || vid,
+              channel: item.snippet?.videoOwnerChannelTitle || item.snippet?.channelTitle || "未知頻道",
+              thumb:
+                item.snippet?.thumbnails?.medium?.url ||
+                item.snippet?.thumbnails?.default?.url ||
+                ""
+            });
+          }
+
+          pageToken = data.nextPageToken || "";
+        } while (pageToken);
+
+        setStatus(`已載入 ${playlistItems.length} 首歌曲`);
+        renderAll();
+      } catch (err) {
+        setStatus("讀取失敗：" + err.message);
+      }
+    }
+
+    // 從播放清單移除歌曲（消耗 50 點 API 配額）
+    async function removeFromPlaylist(song) {
+      if (!accessToken) {
+        alert("尚未登入，無法移除歌曲");
+        return;
+      }
+      if (!confirm(`確定要從 YouTube 播放清單移除「${song.title}」嗎？`)) return;
+
+      try {
+        const res = await fetch(
+          `https://www.googleapis.com/youtube/v3/playlistItems?id=${encodeURIComponent(song.playlistItemId)}`,
+          {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${accessToken}` }
+          }
+        );
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error?.message || `HTTP ${res.status}`);
+        }
+        playlistItems = playlistItems.filter((s) => s.playlistItemId !== song.playlistItemId);
+        setStatus(`已移除：${song.title}`);
+        renderSongList();
+      } catch (err) {
+        alert("移除失敗：" + err.message);
+      }
+    }
+
+    function addCustomGenre(name) {
+      const clean = (name || "").trim();
+      if (!clean) return;
+      if (getAllGenres().includes(clean)) {
+        alert("該曲風已存在");
+        return;
+      }
+      customGenres.push(clean);
+      persistData();
+      renderAll();
+    }
+
+    function removeCustomGenre(genre) {
+      if (!genre || DEFAULT_GENRES.includes(genre)) return;
+      customGenres = customGenres.filter((g) => g !== genre);
+      Object.keys(savedTags).forEach((k) => {
+        if (savedTags[k] === genre) delete savedTags[k];
+      });
+      Object.keys(learnedChannels).forEach((k) => {
+        if (learnedChannels[k] === genre) delete learnedChannels[k];
+      });
+      if (currentFilter === genre) currentFilter = "全部";
+      persistData();
+      renderAll();
+    }
+
+    function renderGenreManager() {
+      const sel = document.getElementById("del-genre-select");
+      sel.innerHTML = "";
+      if (!customGenres.length) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "（無自訂曲風）";
+        sel.appendChild(opt);
+      } else {
+        customGenres.forEach((g) => {
+          const opt = document.createElement("option");
+          opt.value = g;
+          opt.textContent = g;
+          sel.appendChild(opt);
+        });
+      }
+    }
+
+    function renderFilterBar() {
+      const bar = document.getElementById("filter-bar");
+      bar.innerHTML = "";
+      ["全部", ...getAllGenres()].forEach((genre) => {
+        const btn = document.createElement("button");
+        btn.className = `chip ${currentFilter === genre ? "active" : ""}`;
+        btn.textContent = genre;
+        btn.addEventListener("click", () => {
+          currentFilter = genre;
+          renderFilterBar();
+          renderSongList();
+        });
+        bar.appendChild(btn);
+      });
+    }
+
+    function renderSongList() {
+      const container = document.getElementById("song-list");
+      container.innerHTML = "";
+      const list = getFilteredSongs();
+      const allGenres = getAllGenres();
+
+      if (!list.length) {
+        container.innerHTML = `<div style="color:var(--muted);padding:20px;">目前沒有符合「${currentFilter}」的歌曲。</div>`;
+        return;
+      }
+
+      list.forEach((song) => {
+        const item = document.createElement("div");
+        item.className = `song-item ${song.videoId === currentPlayingId ? "playing" : ""}`;
+
+        const img = document.createElement("img");
+        img.className = "thumb";
+        img.src = song.thumb;
+        img.alt = song.title;
+        img.addEventListener("click", () => playSong(song));
+
+        const info = document.createElement("div");
+        const titleEl = document.createElement("div");
+        titleEl.className = "song-title";
+        titleEl.textContent = song.title;
+        titleEl.addEventListener("click", () => playSong(song));
+
+        const chEl = document.createElement("div");
+        chEl.className = "song-channel";
+        chEl.textContent = song.channel;
+
+        info.appendChild(titleEl);
+        info.appendChild(chEl);
+
+        const actions = document.createElement("div");
+        actions.className = "song-actions";
+
+        const select = document.createElement("select");
+        const currentGenre = getSongGenre(song);
+        allGenres.forEach((g) => {
+          const opt = document.createElement("option");
+          opt.value = g;
+          opt.textContent = g;
+          opt.selected = g === currentGenre;
+          select.appendChild(opt);
+        });
+
+        select.addEventListener("change", (e) => {
+          const val = e.target.value;
+          const normCh = normalizeText(song.channel);
+          if (val === "未分類") {
+            delete savedTags[song.videoId];
+            if (normCh) delete learnedChannels[normCh];
+          } else {
+            savedTags[song.videoId] = val;
+            if (normCh) learnedChannels[normCh] = val;
+          }
+          persistData();
+          renderSongList();
+        });
+
+        const delBtn = document.createElement("button");
+        delBtn.className = "danger";
+        delBtn.textContent = "移除";
+        delBtn.addEventListener("click", () => removeFromPlaylist(song));
+
+        actions.appendChild(select);
+        actions.appendChild(delBtn);
+
+        item.appendChild(img);
+        item.appendChild(info);
+        item.appendChild(actions);
+        container.appendChild(item);
+      });
+    }
+
+    function renderAll() {
+      renderGenreManager();
+      renderFilterBar();
+      renderSongList();
+    }
+
+    // 綁定事件
+    document.getElementById("login-btn").addEventListener("click", initLogin);
+    document.getElementById("load-btn").addEventListener("click", loadPlaylist);
+    document.getElementById("prev-btn").addEventListener("click", () => playNextSong(-1));
+    document.getElementById("next-btn").addEventListener("click", () => playNextSong(1));
+
+    document.getElementById("auto-skip-btn").addEventListener("click", (e) => {
+      autoSkipBlocked = !autoSkipBlocked;
+      e.target.textContent = `自動跳過無法嵌入：${autoSkipBlocked ? "開" : "關"}`;
+    });
+
+    document.getElementById("add-genre-btn").addEventListener("click", () => {
+      const inp = document.getElementById("new-genre-input");
+      addCustomGenre(inp.value);
+      inp.value = "";
+    });
+
+    document.getElementById("del-genre-btn").addEventListener("click", () => {
+      const val = document.getElementById("del-genre-select").value;
+      removeCustomGenre(val);
+    });
+
+    document.getElementById("export-btn").addEventListener("click", () => {
+      const payload = JSON.stringify(
+        { savedTags, learnedChannels, customGenres },
+        null,
+        2
+      );
+      const blob = new Blob([payload], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "yt-playlist-genres-backup.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById("import-btn").addEventListener("click", () => {
+      document.getElementById("import-file").click();
+    });
+
+    document.getElementById("import-file").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        if (data.savedTags) savedTags = data.savedTags;
+        if (data.learnedChannels) learnedChannels = data.learnedChannels;
+        if (Array.isArray(data.customGenres)) customGenres = data.customGenres;
+        persistData();
+        renderAll();
+        alert("分類備份已匯入");
+      } catch {
+        alert("JSON 格式不正確");
+      }
+      e.target.value = "";
+    });
+
+    // 載入先前儲存的 Client ID 與 Playlist ID
+    const savedClientId = localStorage.getItem(STORAGE_KEYS.clientId);
+    const savedPlaylistId = localStorage.getItem(STORAGE_KEYS.playlistId);
+    if (savedClientId) document.getElementById("client-id-input").value = savedClientId;
+    if (savedPlaylistId) document.getElementById("playlist-input").value = savedPlaylistId;
+
+    renderAll();
+  </script>
+</body>
+</html>
